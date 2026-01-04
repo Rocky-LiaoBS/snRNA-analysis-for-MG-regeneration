@@ -1,0 +1,405 @@
+# ==============================================================================
+# Single-cell RNA-seq Analysis Pipeline with Doublet Removal
+# Study: Rbpj snRNA-seq Analysis (1W, 3W, 4M timepoints)
+# Date: January 2026
+# ==============================================================================
+
+# ------------------------------------------------------------------------------
+# 1. Load Required Libraries
+# ------------------------------------------------------------------------------
+library(hdf5r)
+library(Seurat)
+library(patchwork)
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+library(DoubletFinder)  # 用于doublet检测和去除
+
+# ------------------------------------------------------------------------------
+# 2. Load Data from HDF5 Files
+# ------------------------------------------------------------------------------
+
+# 2.1 Load 4-month samples
+Ctrl_4M <- Read10X_h5("D:/Rbpj snRNA raw data/4m_snrna/Ctrl-4months_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+CCA_4M <- Read10X_h5("D:/Rbpj snRNA raw data/4m_snrna/CCA-4months_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+RbpjKO_4M <- Read10X_h5("D:/Rbpj snRNA raw data/4m_snrna/RbpjKO-4months_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+RbpjKOCCA_4M <- Read10X_h5("D:/Rbpj snRNA raw data/4m_snrna/RbpjKOCCA-4months_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+
+# 2.2 Load 3-week samples
+Ctrl_3W <- Read10X_h5("D:/Rbpj snRNA raw data/3w_snrna/Ctrl-3weeks_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+CCA_3W <- Read10X_h5("D:/Rbpj snRNA raw data/3w_snrna/CCA-3weeks_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+RbpjKO_3W <- Read10X_h5("D:/Rbpj snRNA raw data/3w_snrna/RbpjKO-3weeks_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+RbpjKOCCA_3W <- Read10X_h5("D:/Rbpj snRNA raw data/3w_snrna/RbpjKOCCA-3weeks_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+
+# 2.3 Load 1-week samples
+Ctrl_1W <- Read10X_h5("D:/Rbpj snRNA raw data/1w_snrna/Ctrl_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+CCA_1W <- Read10X_h5("D:/Rbpj snRNA raw data/1w_snrna/CCA_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+RbpjKO_1W <- Read10X_h5("D:/Rbpj snRNA raw data/1w_snrna/RbpjKO_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+RbpjKOCCA_1W <- Read10X_h5("D:/Rbpj snRNA raw data/1w_snrna/RbpjKOCCA_GRCm39-2024-A_Sun1-GFP-Seth.h5")
+
+# ------------------------------------------------------------------------------
+# 3. Add Unique Cell Barcodes
+# ------------------------------------------------------------------------------
+
+# Add unique prefixes to cell barcodes for each sample
+colnames(Ctrl_4M) <- paste0("Ctrl_4M_", colnames(Ctrl_4M))
+colnames(CCA_4M) <- paste0("CCA_4M_", colnames(CCA_4M))
+colnames(RbpjKO_4M) <- paste0("RbpjKO_4M_", colnames(RbpjKO_4M))
+colnames(RbpjKOCCA_4M) <- paste0("RbpjKOCCA_4M_", colnames(RbpjKOCCA_4M))
+
+colnames(Ctrl_3W) <- paste0("Ctrl_3W_", colnames(Ctrl_3W))
+colnames(CCA_3W) <- paste0("CCA_3W_", colnames(CCA_3W))
+colnames(RbpjKO_3W) <- paste0("RbpjKO_3W_", colnames(RbpjKO_3W))
+colnames(RbpjKOCCA_3W) <- paste0("RbpjKOCCA_3W_", colnames(RbpjKOCCA_3W))
+
+colnames(Ctrl_1W) <- paste0("Ctrl_1W_", colnames(Ctrl_1W))
+colnames(CCA_1W) <- paste0("CCA_1W_", colnames(CCA_1W))
+colnames(RbpjKO_1W) <- paste0("RbpjKO_1W_", colnames(RbpjKO_1W))
+colnames(RbpjKOCCA_1W) <- paste0("RbpjKOCCA_1W_", colnames(RbpjKOCCA_1W))
+
+# ------------------------------------------------------------------------------
+# 4. Create Seurat Objects
+# ------------------------------------------------------------------------------
+
+seurat_obj_Ctrl_4M <- CreateSeuratObject(counts = Ctrl_4M, project = "Ctrl_4M")
+seurat_obj_CCA_4M <- CreateSeuratObject(counts = CCA_4M, project = "CCA_4M")
+seurat_obj_RbpjKO_4M <- CreateSeuratObject(counts = RbpjKO_4M, project = "RbpjKO_4M")
+seurat_obj_RbpjKOCCA_4M <- CreateSeuratObject(counts = RbpjKOCCA_4M, project = "RbpjKOCCA_4M")
+
+seurat_obj_Ctrl_3W <- CreateSeuratObject(counts = Ctrl_3W, project = "Ctrl_3W")
+seurat_obj_CCA_3W <- CreateSeuratObject(counts = CCA_3W, project = "CCA_3W")
+seurat_obj_RbpjKO_3W <- CreateSeuratObject(counts = RbpjKO_3W, project = "RbpjKO_3W")
+seurat_obj_RbpjKOCCA_3W <- CreateSeuratObject(counts = RbpjKOCCA_3W, project = "RbpjKOCCA_3W")
+
+seurat_obj_Ctrl_1W <- CreateSeuratObject(counts = Ctrl_1W, project = "Ctrl_1W")
+seurat_obj_CCA_1W <- CreateSeuratObject(counts = CCA_1W, project = "CCA_1W")
+seurat_obj_RbpjKO_1W <- CreateSeuratObject(counts = RbpjKO_1W, project = "RbpjKO_1W")
+seurat_obj_RbpjKOCCA_1W <- CreateSeuratObject(counts = RbpjKOCCA_1W, project = "RbpjKOCCA_1W")
+
+# ------------------------------------------------------------------------------
+# 5. Doublet Removal with DoubletFinder (Per Sample)
+# ------------------------------------------------------------------------------
+
+# Function to perform doublet removal on individual samples
+remove_doublets <- function(seurat_obj, sample_name) {
+  cat(paste("\n=== Processing", sample_name, "===\n"))
+  
+  # Calculate mitochondrial percentage
+  seurat_obj[["percent.mt"]] <- PercentageFeatureSet(seurat_obj, pattern = "^mt-")
+  
+  # Initial QC filtering
+  seurat_obj <- subset(seurat_obj, 
+                       subset = nFeature_RNA > 200 & 
+                                nFeature_RNA < 6000 & 
+                                percent.mt < 20)
+  
+  # Standard pre-processing
+  seurat_obj <- NormalizeData(seurat_obj)
+  seurat_obj <- FindVariableFeatures(seurat_obj, selection.method = "vst", nfeatures = 2000)
+  seurat_obj <- ScaleData(seurat_obj)
+  seurat_obj <- RunPCA(seurat_obj)
+  seurat_obj <- RunUMAP(seurat_obj, dims = 1:20)
+  seurat_obj <- FindNeighbors(seurat_obj, dims = 1:20)
+  seurat_obj <- FindClusters(seurat_obj, resolution = 0.5)
+  
+  # pK identification (no ground-truth)
+  sweep.res <- paramSweep(seurat_obj, PCs = 1:20, sct = FALSE)
+  sweep.stats <- summarizeSweep(sweep.res, GT = FALSE)
+  bcmvn <- find.pK(sweep.stats)
+  pK_optimal <- as.numeric(as.character(bcmvn$pK[which.max(bcmvn$BCmetric)]))
+  
+  # Homotypic doublet proportion estimate
+  annotations <- seurat_obj@meta.data$seurat_clusters
+  homotypic.prop <- modelHomotypic(annotations)
+  nExp_poi <- round(0.075 * nrow(seurat_obj@meta.data))  # Assuming 7.5% doublet rate
+  nExp_poi.adj <- round(nExp_poi * (1 - homotypic.prop))
+  
+  # Run DoubletFinder
+  seurat_obj <- doubletFinder(seurat_obj, 
+                              PCs = 1:20, 
+                              pN = 0.25, 
+                              pK = pK_optimal, 
+                              nExp = nExp_poi.adj, 
+                              reuse.pANN = FALSE, 
+                              sct = FALSE)
+  
+  # Identify doublet column name (dynamically generated)
+  doublet_col <- grep("^DF.classifications", colnames(seurat_obj@meta.data), value = TRUE)
+  
+  # Remove doublets
+  seurat_obj <- subset(seurat_obj, subset = .data[[doublet_col]] == "Singlet")
+  
+  cat(paste("Retained cells:", ncol(seurat_obj), "\n"))
+  return(seurat_obj)
+}
+
+# Apply doublet removal to all samples
+sample_list <- list(
+  Ctrl_1W = seurat_obj_Ctrl_1W,
+  CCA_1W = seurat_obj_CCA_1W,
+  RbpjKO_1W = seurat_obj_RbpjKO_1W,
+  RbpjKOCCA_1W = seurat_obj_RbpjKOCCA_1W,
+  Ctrl_3W = seurat_obj_Ctrl_3W,
+  CCA_3W = seurat_obj_CCA_3W,
+  RbpjKO_3W = seurat_obj_RbpjKO_3W,
+  RbpjKOCCA_3W = seurat_obj_RbpjKOCCA_3W,
+  Ctrl_4M = seurat_obj_Ctrl_4M,
+  CCA_4M = seurat_obj_CCA_4M,
+  RbpjKO_4M = seurat_obj_RbpjKO_4M,
+  RbpjKOCCA_4M = seurat_obj_RbpjKOCCA_4M
+)
+
+# Process all samples
+cleaned_samples <- lapply(names(sample_list), function(name) {
+  remove_doublets(sample_list[[name]], name)
+})
+names(cleaned_samples) <- names(sample_list)
+
+# ------------------------------------------------------------------------------
+# 6. Merge All Samples
+# ------------------------------------------------------------------------------
+
+merged_seurat <- merge(cleaned_samples[[1]], 
+                       y = cleaned_samples[2:12],
+                       add.cell.ids = names(cleaned_samples))
+
+# Add metadata
+merged_seurat$sample <- sapply(strsplit(colnames(merged_seurat), "_"), 
+                               function(x) paste(x[1], x[2], sep = "_"))
+merged_seurat$condition <- sapply(strsplit(merged_seurat$sample, "_"), `[`, 1)
+merged_seurat$time_point <- sapply(strsplit(merged_seurat$sample, "_"), `[`, 2)
+
+# ------------------------------------------------------------------------------
+# 7. Quality Control Visualization
+# ------------------------------------------------------------------------------
+
+# Calculate mitochondrial percentage
+merged_seurat[["percent.mt"]] <- PercentageFeatureSet(merged_seurat, pattern = "^mt-")
+
+# QC violin plots
+VlnPlot(merged_seurat, 
+        features = c("nFeature_RNA", "nCount_RNA", "percent.mt"), 
+        group.by = "sample",
+        pt.size = 0.1,
+        ncol = 3)
+
+# Feature scatter plots
+FeatureScatter(merged_seurat, 
+               feature1 = "nCount_RNA", 
+               feature2 = "nFeature_RNA",
+               group.by = "sample")
+
+FeatureScatter(merged_seurat, 
+               feature1 = "nCount_RNA", 
+               feature2 = "percent.mt",
+               group.by = "sample")
+
+# ------------------------------------------------------------------------------
+# 8. Data Integration and Clustering
+# ------------------------------------------------------------------------------
+
+# Normalization and variable feature selection
+merged_seurat <- NormalizeData(merged_seurat)
+merged_seurat <- FindVariableFeatures(merged_seurat, selection.method = "vst", nfeatures = 2000)
+
+# Visualize top variable features
+top10 <- head(VariableFeatures(merged_seurat), 10)
+plot_var <- VariableFeaturePlot(merged_seurat)
+LabelPoints(plot = plot_var, points = top10, repel = TRUE)
+
+# Scaling and PCA
+merged_seurat <- ScaleData(merged_seurat)
+merged_seurat <- RunPCA(merged_seurat, features = VariableFeatures(merged_seurat))
+
+# Clustering
+merged_seurat <- FindNeighbors(merged_seurat, dims = 1:20)
+merged_seurat <- FindClusters(merged_seurat, resolution = 1)
+merged_seurat <- RunUMAP(merged_seurat, dims = 1:20)
+
+# Visualization
+merged_seurat$sample_full <- paste0(merged_seurat$condition, "_", merged_seurat$time_point)
+
+p1 <- DimPlot(merged_seurat, reduction = "umap", label = TRUE) + ggtitle("Clusters")
+p2 <- DimPlot(merged_seurat, reduction = "umap", group.by = "sample_full") + 
+  ggtitle("By Sample")
+p1 + p2
+
+# Split by time point
+DimPlot(merged_seurat, 
+        reduction = "umap",
+        group.by = "condition",
+        split.by = "time_point",
+        ncol = 3)
+
+# ------------------------------------------------------------------------------
+# 9. Remove Unwanted Clusters
+# ------------------------------------------------------------------------------
+
+# Remove specified clusters (adjust based on your analysis)
+filtered_seurat <- subset(merged_seurat, idents = c(29), invert = TRUE)
+
+# Re-process after cluster removal
+filtered_seurat <- NormalizeData(filtered_seurat)
+filtered_seurat <- FindVariableFeatures(filtered_seurat, selection.method = "vst", nfeatures = 2000)
+filtered_seurat <- ScaleData(filtered_seurat)
+filtered_seurat <- RunPCA(filtered_seurat)
+filtered_seurat <- FindNeighbors(filtered_seurat, dims = 1:10)
+filtered_seurat <- FindClusters(filtered_seurat, resolution = 1.5)
+filtered_seurat <- RunUMAP(filtered_seurat, 
+                           dims = 1:10,
+                           n.neighbors = 20,
+                           min.dist = 0.3,
+                           spread = 1)
+
+# Visualization after filtering
+p_cluster <- DimPlot(filtered_seurat, 
+                     reduction = "umap", 
+                     label = TRUE,
+                     label.size = 5)
+
+p_sample <- DimPlot(filtered_seurat,
+                    reduction = "umap",
+                    group.by = "sample_full",
+                    shuffle = TRUE)
+
+p_cluster + p_sample
+
+# ------------------------------------------------------------------------------
+# 10. Cell Type Annotation
+# ------------------------------------------------------------------------------
+
+annotation_rules <- list(
+  "Transitional cells" = c("26"),
+  "MG" = c("1", "0", "2", "3", "4", "6", "7", "8", "9", "10", "11", "12", "13", "15", "16", "18", "19", "22"),
+  "Reactivated_MG" = c("14", "24", "20", "17"),
+  "MGPC" = c("5"),
+  "Proliferating_MG" = c("27", "28"),
+  "AC-like" = c("25"),
+  "BC-like" = c("21", "29", "23")
+)
+
+# Initialize celltype column
+filtered_seurat$celltype <- "Unclassified"
+
+# Apply annotations
+for(celltype in names(annotation_rules)) {
+  clusters <- annotation_rules[[celltype]]
+  filtered_seurat$celltype[as.character(Idents(filtered_seurat)) %in% clusters] <- celltype
+}
+
+# Define color scheme
+celltype_colors <- c(
+  "Transitional cells" = "#1F77B4",
+  "MG" = "#ADD8E6",
+  "Reactivated_MG" = "#2CA02C",
+  "MGPC" = "#9467BD",
+  "Proliferating_MG" = "#8C564B",
+  "AC-like" = "#E377C2",
+  "BC-like" = "#FF7F0E",
+  "Unclassified" = "#7F7F7F"
+)
+
+# Visualize cell types
+DimPlot(filtered_seurat, 
+        group.by = "celltype",
+        cols = celltype_colors)
+
+# Split by time point
+DimPlot(filtered_seurat,
+        group.by = "celltype",
+        split.by = "time_point",
+        ncol = 3,
+        cols = celltype_colors)
+
+# Split by condition
+DimPlot(filtered_seurat,
+        group.by = "celltype",
+        split.by = "condition",
+        ncol = 2,
+        cols = celltype_colors)
+
+# ------------------------------------------------------------------------------
+# 11. Differential Expression Analysis (Example: 3W CCA vs RbpjKOCCA)
+# ------------------------------------------------------------------------------
+
+# Identify target cells
+target_cells <- WhichCells(
+  object = filtered_seurat,
+  expression = celltype == "Reactivated_MG" & 
+    condition %in% c("CCA", "RbpjKOCCA") &
+    time_point == "3W"
+)
+
+# Create subset
+mg_subset <- subset(filtered_seurat, cells = target_cells)
+DefaultAssay(mg_subset) <- "RNA"
+mg_subset <- JoinLayers(mg_subset)
+Idents(mg_subset) <- "condition"
+
+# Find differentially expressed genes
+de_genes <- FindMarkers(
+  mg_subset,
+  ident.1 = "CCA",
+  ident.2 = "RbpjKOCCA",
+  min.pct = 0.1,
+  logfc.threshold = 0.25,
+  only.pos = FALSE
+)
+
+# Select top genes for heatmap
+top_up <- de_genes %>% 
+  filter(avg_log2FC > 0) %>% 
+  arrange(desc(avg_log2FC)) %>% 
+  head(50) %>% 
+  rownames()
+
+top_down <- de_genes %>% 
+  filter(avg_log2FC < 0) %>% 
+  arrange(avg_log2FC) %>% 
+  head(50) %>% 
+  rownames()
+
+top_de_genes <- c(top_up, top_down)
+
+# Scale data for heatmap
+mg_subset <- ScaleData(mg_subset, features = top_de_genes)
+
+# Create heatmap
+DoHeatmap(
+  object = mg_subset,
+  features = top_de_genes,
+  group.by = "condition",
+  group.colors = c("CCA" = "#1F78B4", "RbpjKOCCA" = "#E31A1C"),
+  size = 3.5,
+  angle = 45,
+  slot = "scale.data",
+  disp.min = -2.5,
+  disp.max = 2.5
+) + 
+  scale_fill_gradientn(
+    colors = c("#313695", "#4575B4", "#74ADD1", "#ABD9E9", "#E0F3F8", 
+               "#FFFFBF", 
+               "#FEE090", "#FDAE61", "#F46D43", "#D73027", "#A50026"),
+    limits = c(-2.5, 2.5)
+  )
+
+# ------------------------------------------------------------------------------
+# 12. Save Results
+# ------------------------------------------------------------------------------
+
+# Set output directory
+output_dir <- "C:/Users/rocky/Desktop/Rbpj snRNA analysis/Analysis workplace/Results"
+dir.create(output_dir, recursive = TRUE, showWarnings = FALSE)
+
+# Save Seurat object
+saveRDS(filtered_seurat, file.path(output_dir, "filtered_seurat_object.rds"))
+
+# Save DE genes
+write.csv(de_genes, 
+          file.path(output_dir, "3W_CCA_vs_RbpjKOCCA_Reactivated_MG_DE_Genes.csv"),
+          row.names = TRUE)
+
+# ------------------------------------------------------------------------------
+# Session Info
+# ------------------------------------------------------------------------------
+sessionInfo()
